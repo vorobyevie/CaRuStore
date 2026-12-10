@@ -191,6 +191,17 @@ public final class StoreActivity extends Activity {
 
     private void requestInstall(CatalogEntry entry) {
         saveBlob = null;
+        if (EmulatorInstaller.available(this, entry)) {
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("Установить " + entry.displayName() + "?")
+                    .setMessage("Подключённый Mac установит скачанный APK в текущий профиль эмулятора CarMedia.")
+                    .setNegativeButton("Отмена", null)
+                    .setPositiveButton("Установить", (dialog, which) -> {
+                        installMessage = "";
+                        model.installOnEmulator(getApplicationContext(), entry);
+                    }).show();
+            return;
+        }
         pendingBlob = entry.blob;
         if (getPackageManager().canRequestPackageInstalls()) { launchInstaller(); return; }
         Intent settings = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -228,6 +239,9 @@ public final class StoreActivity extends Activity {
             saveBlob = result == RESULT_OK ? null : pendingBlob;
             pendingBlob = null;
             if (result == RESULT_OK) tell("Приложение установлено.");
+            else if (EmulatorInstaller.isCarMedia() && saveEntry() != null
+                    && "com.shihab.diplay.lixiang".equals(model.archives.get(saveBlob).packageName))
+                tell("Для установки DiPlay на эмуляторе откройте CaRuStore-L7.command на Mac и повторите.");
             else if (!getPackageManager().canRequestPackageInstalls())
                 tell("Система не разрешила каталогу устанавливать приложения.");
             else tell("Установка не завершена.");
