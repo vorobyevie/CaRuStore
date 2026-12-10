@@ -1,0 +1,38 @@
+plugins { id 'com.android.application' }
+
+def key = rootProject.file('.local-signing/catalog.p12')
+def passwordFile = rootProject.file('.local-signing/password')
+android {
+    namespace 'ru.lixiang.catalog'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'ru.vorobyevie.l7store'
+        minSdk 28
+        targetSdk 35
+        versionCode 3
+        versionName '1.0.2'
+    }
+    signingConfigs {
+        if (key.isFile() && passwordFile.isFile()) {
+            personal {
+                storeFile key
+                storePassword passwordFile.text.trim()
+                keyAlias 'catalog'
+                keyPassword passwordFile.text.trim()
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (signingConfigs.findByName('personal') != null) signingConfig signingConfigs.personal
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies {
+    implementation 'androidx.core:core:1.9.0'
+    testImplementation 'junit:junit:4.13.2'
+}
