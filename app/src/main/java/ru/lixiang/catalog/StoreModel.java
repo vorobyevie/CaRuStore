@@ -83,24 +83,6 @@ final class StoreModel {
         });
     }
 
-    void installOnEmulator(Context context, CatalogEntry entry) {
-        if (active != null || refreshing) return;
-        active = "emulator-install";
-        message = "Устанавливаем через подключённый Mac…";
-        changed();
-        worker.execute(() -> {
-            String result;
-            try {
-                EmulatorInstaller.install(context, entry, repo.file(entry));
-                result = entry.displayName() + " установлен.";
-            } catch (IOException failure) {
-                result = "Установка не подтверждена. " + explain(failure);
-            }
-            String notice = result;
-            main.post(() -> { active = null; message = notice; changed(); });
-        });
-    }
-
     void export(CatalogEntry entry, Uri document) {
         if (active != null || refreshing) return;
         active = "export"; message = "Сохраняем APK…"; changed();
