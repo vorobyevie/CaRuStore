@@ -4,7 +4,7 @@
 
 Каталог Android-приложений для автомобилей Li Auto (Lixiang). Откройте магазин на экране автомобиля, выберите приложение и нажмите **Скачать**. CaRuStore проверит загруженный APK и предложит открыть системный установщик.
 
-**[Скачать CaRuStore для Android](https://github.com/vorobyevie/CaRuStore/releases/latest/download/CaRuStore.apk)** · [Все выпуски](https://github.com/vorobyevie/CaRuStore/releases) · [Приложения каталога](downloads/)
+**[Скачать CaRuStore для Android](https://github.com/vorobyevie/CaRuStore/releases/latest/download/CaRuStore.apk)** · [Помощник для Mac](https://github.com/vorobyevie/CaRuStore/releases/download/v1.0.3/CaRuStore-L7-macOS.zip) · [Все выпуски](https://github.com/vorobyevie/CaRuStore/releases) · [Приложения каталога](downloads/)
 
 ## Установка на автомобиль
 
@@ -17,7 +17,7 @@
 ## Установка DiPlay из каталога в эмуляторе L7
 
 1. Запустите CarMedia на Mac и откройте CaRuStore **1.0.3 или новее** в нужном профиле L7.
-2. Откройте [CaRuStore-L7.command](tools/CaRuStore-L7.command) из локальной копии репозитория. Дождитесь сообщения **CaRuStore подключён**. Для запуска нужны Python 3, Android SDK Platform-Tools и Build-Tools с `apksigner`. Для SDK вне `~/Library/Android/sdk` укажите `ANDROID_HOME`.
+2. Скачайте [помощник для Mac](https://github.com/vorobyevie/CaRuStore/releases/download/v1.0.3/CaRuStore-L7-macOS.zip), распакуйте ZIP и откройте `CaRuStore-L7.command` из распакованной папки. Дождитесь сообщения **CaRuStore подключён**. Для запуска нужны Python 3, Android SDK Platform-Tools и Build-Tools с `apksigner`. Для SDK вне `~/Library/Android/sdk` укажите `ANDROID_HOME`.
 3. В карточке **DiPlay L7** нажмите **Скачать → Установить** и подтвердите установку на экране L7. Когда появится **Открыть**, приложение готово к запуску.
 
 Штатный установщик CarMedia на Android 11 закрывает окно подтверждения внешней установки даже при разрешении источника. В режиме для эмулятора CaRuStore передаёт скачанный APK по локальному каналу на Mac. Помощник сверяет SHA-256 с опубликованной сборкой DiPlay L7 0.2.22 и устанавливает её через ADB в выбранный профиль. Этот режим рассчитан на CarMedia на Mac. Для нового сеанса эмулятора или другого профиля откройте помощник снова. Завершить его можно сочетанием Ctrl+C.
