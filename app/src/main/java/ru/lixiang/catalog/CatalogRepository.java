@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
+import java.util.zip.ZipFile;
 
 final class CatalogRepository {
     static final String EXPORT_DIRECTORY = "CaRuStore";
@@ -73,7 +74,7 @@ final class CatalogRepository {
         for (int i = 0; i < array.length(); i++) {
             JSONObject item = array.getJSONObject(i);
             String name = item.optString("name");
-            if (!"file".equals(item.optString("type")) || !name.toLowerCase(Locale.ROOT).endsWith(".apk")) continue;
+            if (!"file".equals(item.optString("type")) || !CatalogEntry.accepts(name)) continue;
             String sha = item.getString("sha");
             long bytes = item.getLong("size");
             if (name.length() <= 4 || name.contains("/") || !("downloads/" + name).equals(item.optString("path"))
@@ -83,12 +84,25 @@ final class CatalogRepository {
         return CatalogEntry.latest(entries);
     }
 
-    File file(CatalogEntry e) { return new File(packages, e.blob + ".apk"); }
+    File file(CatalogEntry e) { return new File(packages, e.blob + (e.split() ? ".apks" : ".apk")); }
 
     PackageInfo archive(CatalogEntry e) {
         File apk = file(e);
         if (!apk.isFile() || apk.length() != e.bytes) return null;
-        return app.getPackageManager().getPackageArchiveInfo(apk.getAbsolutePath(), 0);
+        try { return readArchive(e, apk); }
+        catch (IOException invalid) { return null; }
+    }
+
+    private PackageInfo readArchive(CatalogEntry entry, File file) throws IOException {
+        if (!entry.split()) return app.getPackageManager().getPackageArchiveInfo(file.getAbsolutePath(), 0);
+        try (ZipFile zip = new ZipFile(file)) {
+            java.util.zip.ZipEntry base = SplitInstaller.parts(app, zip).get(0);
+            File tmp = File.createTempFile("inspect-", ".apk", packages);
+            try {
+                try (OutputStream out = new FileOutputStream(tmp)) { SplitArchive.copy(zip, base, out); }
+                return app.getPackageManager().getPackageArchiveInfo(tmp.getAbsolutePath(), 0);
+            } finally { tmp.delete(); }
+        }
     }
 
     void export(CatalogEntry entry, Uri document) throws IOException {
@@ -98,7 +112,7 @@ final class CatalogRepository {
             if (Build.VERSION.SDK_INT < 29) throw new IOException("Выберите место сохранения");
             ContentValues values = new ContentValues();
             values.put(MediaStore.MediaColumns.DISPLAY_NAME, entry.filename);
-            values.put(MediaStore.MediaColumns.MIME_TYPE, "application/vnd.android.package-archive");
+            values.put(MediaStore.MediaColumns.MIME_TYPE, entry.mimeType());
             values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + EXPORT_DIRECTORY);
             values.put(MediaStore.MediaColumns.IS_PENDING, 1);
             dest = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
@@ -123,7 +137,7 @@ final class CatalogRepository {
 
     interface Progress { void percent(int value); }
 
-    void download(CatalogEntry e, Progress progress) throws IOException {
+    PackageInfo download(CatalogEntry e, Progress progress) throws IOException {
         if (!packages.isDirectory() && !packages.mkdirs()) throw new IOException("Нет места для загрузки");
         File tmp = File.createTempFile("download-", ".apk", packages);
         String url = "https://raw.githubusercontent.com/" + REPO + "/HEAD/downloads/" + Uri.encode(e.filename);
@@ -145,9 +159,11 @@ final class CatalogRepository {
                 }
             }
             if (count != e.bytes || !hex(digest.digest()).equals(e.blob)) throw changed();
-            if (app.getPackageManager().getPackageArchiveInfo(tmp.getAbsolutePath(), 0) == null)
+            PackageInfo info = readArchive(e, tmp);
+            if (info == null)
                 throw new IOException("Android не распознал файл как APK");
-            if (!tmp.renameTo(file(e))) throw new IOException("Не удалось сохранить APK");
+            if (!tmp.renameTo(file(e))) throw new IOException("Не удалось сохранить пакет");
+            return info;
         } finally {
             conn.disconnect();
             if (tmp.exists()) tmp.delete();

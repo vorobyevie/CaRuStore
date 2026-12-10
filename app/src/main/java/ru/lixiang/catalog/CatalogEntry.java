@@ -20,13 +20,22 @@ final class CatalogEntry {
         this.filename = filename;
         this.blob = blob;
         this.bytes = bytes;
-        String stem = filename.substring(0, filename.length() - 4);
+        String stem = filename.substring(0, filename.lastIndexOf('.'));
         Matcher parts = VERSIONED.matcher(stem);
         boolean matched = parts.matches();
         title = matched ? parts.group(1) : stem;
         version = matched ? parts.group(2) : "";
         debug = matched && "debug".equalsIgnoreCase(parts.group(3));
     }
+
+    static boolean accepts(String name) {
+        String lower = name.toLowerCase(Locale.ROOT);
+        return name.lastIndexOf('.') > 0 && (lower.endsWith(".apk") || lower.endsWith(".apks"));
+    }
+
+    boolean split() { return filename.toLowerCase(Locale.ROOT).endsWith(".apks"); }
+    String format() { return split() ? "APKS" : "APK"; }
+    String mimeType() { return split() ? "application/octet-stream" : "application/vnd.android.package-archive"; }
 
     String displayName() { return title.replace('-', ' ').replace('_', ' '); }
 

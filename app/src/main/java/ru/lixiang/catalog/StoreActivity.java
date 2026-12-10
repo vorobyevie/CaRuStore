@@ -23,14 +23,15 @@ import java.io.File;
 import java.util.Locale;
 
 public final class StoreActivity extends Activity {
-    private static final int SETTINGS = 30, INSTALL = 31, EXPORT = 32, MATCH = -1, WRAP = -2;
+    private static final int SETTINGS = 30, INSTALL = 31, EXPORT = 32, CONFIRM_SPLITS = 33, MATCH = -1, WRAP = -2;
     private static final Locale RU = new Locale("ru");
     private StoreModel model;
     private LinearLayout cards;
     private TextView status;
     private Button refresh, downloading, save;
     private final Runnable observer = this::render;
-    private String saveBlob;
+    private String saveBlob, pendingPackage;
+    private boolean resumed;
     private String progressBlob, pendingBlob, installMessage = "";
     private int bg, card, ink, muted, accent, onAccent, tint;
     private float scale;
@@ -53,6 +54,7 @@ public final class StoreActivity extends Activity {
         model = StoreModel.get(this);
         if (saved != null) {
             pendingBlob = saved.getString("pending");
+            pendingPackage = saved.getString("splitPackage");
             saveBlob = saved.getString("saveBlob");
             installMessage = saved.getString("notice", "");
         }
@@ -96,16 +98,30 @@ public final class StoreActivity extends Activity {
         if (saved == null || !model.loaded) model.refresh();
     }
 
-    @Override protected void onResume() { super.onResume(); if (model != null) render(); }
+    @Override protected void onResume() { super.onResume(); resumed = true; if (model != null) render(); }
+    @Override protected void onPause() { resumed = false; super.onPause(); }
     @Override protected void onStart() { super.onStart(); model.observe(observer); render(); }
     @Override protected void onStop() { model.detach(observer); super.onStop(); }
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putString("pending", pendingBlob);
-        out.putString("saveBlob", saveBlob);
+        out.putString("saveBlob", model.failedInstall != null ? model.failedInstall : saveBlob);
+        out.putString("splitPackage", pendingPackage);
         out.putString("notice", installMessage);
     }
     private void render() {
+        if (resumed && model.confirmation != null) {
+            Intent confirm = model.confirmation;
+            model.confirmation = null;
+            try {
+                confirm.setFlags(confirm.getFlags() & ~Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivityForResult(confirm, CONFIRM_SPLITS);
+            }
+            catch (ActivityNotFoundException | SecurityException e) {
+                model.finishInstall(pendingBlob, "Системный диалог установки недоступен.");
+                return;
+            }
+        }
         if (model.active != null && model.active.equals(progressBlob) && downloading != null) {
             downloading.setText("Загрузка · " + model.percent + "%");
             return;
@@ -120,7 +136,9 @@ public final class StoreActivity extends Activity {
             notice = "В папке downloads пока нет APK.";
         status.setText(notice);
         status.setVisibility(notice.isEmpty() ? View.GONE : View.VISIBLE);
-        save.setVisibility(saveEntry() != null ? View.VISIBLE : View.GONE);
+        CatalogEntry export = saveEntry();
+        save.setVisibility(export != null ? View.VISIBLE : View.GONE);
+        if (export != null) save.setText(getString(R.string.save_package, export.format()));
         save.setEnabled(model.active == null && !model.refreshing);
         cards.removeAllViews();
         for (CatalogEntry entry : model.entries) addCard(entry);
@@ -191,7 +209,10 @@ public final class StoreActivity extends Activity {
 
     private void requestInstall(CatalogEntry entry) {
         saveBlob = null;
+        model.failedInstall = null;
+        installMessage = "";
         pendingBlob = entry.blob;
+        pendingPackage = entry.split() ? model.archives.get(entry.blob).packageName : null;
         if (getPackageManager().canRequestPackageInstalls()) { launchInstaller(); return; }
         Intent settings = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:" + getPackageName()));
@@ -205,8 +226,12 @@ public final class StoreActivity extends Activity {
 
     private void launchInstaller() {
         if (pendingBlob == null || !pendingBlob.matches("[a-f0-9]{40}")) return;
-        File apk = new File(new File(getCacheDir(), "packages"), pendingBlob + ".apk");
+        File apk = new File(new File(getCacheDir(), "packages"), pendingBlob + (pendingPackage == null ? ".apk" : ".apks"));
         if (!apk.isFile()) { pendingBlob = null; tell("Файл удалён из кэша. Скачайте его ещё раз."); model.refresh(); return; }
+        if (pendingPackage != null) {
+            model.installSplits(apk, pendingBlob, pendingPackage);
+            return;
+        }
         Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".packages", apk);
         Intent install = new Intent(Intent.ACTION_INSTALL_PACKAGE).setData(uri)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -231,6 +256,8 @@ public final class StoreActivity extends Activity {
             else if (!getPackageManager().canRequestPackageInstalls())
                 tell("Система не разрешила каталогу устанавливать приложения.");
             else tell("Установка не завершена.");
+        } else if (request == CONFIRM_SPLITS) {
+            model.confirmationClosed(result == RESULT_OK);
         } else if (request == EXPORT && result == RESULT_OK && data != null && data.getData() != null) {
             CatalogEntry entry = saveEntry();
             if (entry != null) { installMessage = ""; model.export(entry, data.getData()); }
@@ -238,7 +265,8 @@ public final class StoreActivity extends Activity {
     }
 
     private CatalogEntry saveEntry() {
-        for (CatalogEntry entry : model.entries) if (entry.blob.equals(saveBlob) && model.archives.containsKey(entry.blob)) return entry;
+        String blob = model.failedInstall != null ? model.failedInstall : saveBlob;
+        for (CatalogEntry entry : model.entries) if (entry.blob.equals(blob) && model.archives.containsKey(entry.blob)) return entry;
         return null;
     }
 
@@ -250,7 +278,7 @@ public final class StoreActivity extends Activity {
             model.export(entry, null);
         } else {
             Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("application/vnd.android.package-archive").putExtra(Intent.EXTRA_TITLE, entry.filename);
+                    .setType(entry.mimeType()).putExtra(Intent.EXTRA_TITLE, entry.filename);
             try { startActivityForResult(create, EXPORT); }
             catch (ActivityNotFoundException e) { tell("Системный выбор файла недоступен."); }
         }

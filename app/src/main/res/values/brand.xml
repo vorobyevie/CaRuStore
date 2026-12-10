@@ -1,5 +1,6 @@
 <resources>
     <string name="app_name" translatable="false">CaRuStore</string>
     <string name="allow_catalog_installs">Для установки разрешите %1$s устанавливать приложения.</string>
+    <string name="save_package">Сохранить %1$s</string>
     <color name="icon_background">#00371D</color>
 </resources>
